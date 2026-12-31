@@ -1,0 +1,9 @@
+{
+  "name": "Mabed 101",
+  "short_name": "Mabed 101",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a"
+}
