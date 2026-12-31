@@ -4,6 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>Mabed 101</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="theme-color" content="#0f172a">
 
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20x%3D%226%22%20y%3D%224%22%20width%3D%2252%22%20height%3D%2256%22%20rx%3D%228%22%20fill%3D%22%23fffdf7%22%20stroke%3D%22%23c8b99a%22%20stroke-width%3D%223%22/%3E%3Crect%20x%3D%226%22%20y%3D%2254%22%20width%3D%2252%22%20height%3D%226%22%20rx%3D%223%22%20fill%3D%22%23d7ccc8%22/%3E%3Ctext%20x%3D%2232%22%20y%3D%2234%22%20text-anchor%3D%22middle%22%20font-family%3D%22Segoe%20UI%2C%2
 0Arial%2C%20sans-serif%22%20font-size%3D%2222%22%20font-weight%3D%22900%22%20fill%3D%22%23d32f2f%22%3E101%3C/text%3E%3Ccircle%20cx%3D%2232%22%20cy%3D%2246%22%20r%3D%225%22%20fill%3D%22%23fbc02d%22%20stroke%3D%22%23f57c00%22%20stroke-width%3D%221.5%22/%3E%3C/svg%3E">
@@ -11089,6 +11093,18 @@ function sortBySeries() {
 })();
 </script>
 <script src="mabed-studio.js"></script>
+<script>
+document.addEventListener("pointerdown", function() {
+    var el = document.documentElement;
+    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+        if (el.requestFullscreen) {
+            el.requestFullscreen().catch(function(){});
+        } else if (el.webkitRequestFullscreen) {
+            el.webkitRequestFullscreen();
+        }
+    }
+}, { once: true });
+</script>
 </body>
 </html>
 
