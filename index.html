@@ -10975,79 +10975,312 @@ function sortBySeries() {
 (function() {
     let active = false;
     let layer = null;
-    let box = null;
-    let badge = null;
+    let toolbar = null;
     let startPt = null;
+    let currentBox = null;
+    let editAction = null;
+    let regions = [];
+
+    const COLORS = [
+        { border: '#ef4444', bg: 'rgba(239, 68, 68, 0.22)' },
+        { border: '#3b82f6', bg: 'rgba(59, 130, 246, 0.22)' },
+        { border: '#22c55e', bg: 'rgba(34, 197, 94, 0.22)' },
+        { border: '#f59e0b', bg: 'rgba(245, 158, 11, 0.22)' },
+        { border: '#a855f7', bg: 'rgba(168, 85, 247, 0.22)' },
+        { border: '#06b6d4', bg: 'rgba(6, 182, 212, 0.22)' }
+    ];
+
+    function snapCoord(val, targets, threshold = 8) {
+        for (const t of targets) {
+            if (Math.abs(val - t) <= threshold) return t;
+        }
+        return val;
+    }
+
+    function getSnapEdges(excludeItem = null) {
+        const xs = [0, window.innerWidth];
+        const ys = [0, window.innerHeight];
+        regions.forEach(r => {
+            if (r === excludeItem) return;
+            xs.push(r.x, r.x + r.w);
+            ys.push(r.y, r.y + r.h);
+        });
+        return { xs, ys };
+    }
+
+        function updateRegionMetrics(r) {
+        r.lPct = ((r.x / window.innerWidth) * 100).toFixed(2);
+        r.tPct = ((r.y / window.innerHeight) * 100).toFixed(2);
+        r.wPct = ((r.w / window.innerWidth) * 100).toFixed(2);
+        r.hPct = ((r.h / window.innerHeight) * 100).toFixed(2);
+        r.el.style.left = r.x + 'px';
+        r.el.style.top = r.y + 'px';
+        r.el.style.width = r.w + 'px';
+        r.el.style.height = r.h + 'px';
+        r.labelEl.textContent = `B${r.index}`;
+    }
+
+    function renumberRegions() {
+        regions.forEach((r, idx) => {
+            r.index = idx + 1;
+            const c = COLORS[idx % COLORS.length];
+            r.el.style.borderColor = c.border;
+            r.el.style.background = c.bg;
+            r.el.style.boxShadow = `0 0 0 1px ${c.border}`;
+            r.labelEl.style.background = c.border;
+            updateRegionMetrics(r);
+        });
+    }
+
+    function buildAllCssText() {
+        if (!regions.length) return '';
+        return regions.map(r =>
+            `/* Bölge ${r.index} */\nleft: ${r.lPct}%; top: ${r.tPct}%; width: ${r.wPct}vw; height: ${r.hPct}vh; /* (${Math.round(r.w)}px x ${Math.round(r.h)}px) */`
+        ).join('\n\n');
+    }
+
+    function copyAllRegions(statusEl) {
+        const text = buildAllCssText();
+        if (!text) {
+            statusEl.textContent = 'Bölge yok';
+            return;
+        }
+        if (navigator.clipboard) navigator.clipboard.writeText(text).catch(() => {});
+        statusEl.textContent = `✓ ${regions.length} kopyalandı`;
+    }
+
+    function createRegionBox(x, y, w, h, statusEl) {
+        const el = document.createElement('div');
+        el.style.cssText = 'position:fixed;border:1.5px solid #ef4444;box-sizing:border-box;pointer-events:auto;cursor:move;touch-action:none;';
+
+        const labelEl = document.createElement('span');
+        labelEl.style.cssText = 'position:absolute;top:1px;left:1px;color:#fff;font:bold 9px sans-serif;padding:0 3px;border-radius:2px;pointer-events:none;line-height:1.3;';
+
+        const delBtn = document.createElement('button');
+        delBtn.textContent = '✕';
+        delBtn.title = 'Sil';
+        delBtn.style.cssText = 'position:absolute;top:1px;right:1px;background:#0f172a;color:#fff;border:none;border-radius:2px;font:bold 8px sans-serif;padding:0 3px;cursor:pointer;pointer-events:auto;z-index:3;line-height:1.3;';
+
+        el.append(labelEl, delBtn);
+
+        const item = { index: regions.length + 1, x, y, w, h, lPct: '0', tPct: '0', wPct: '0', hPct: '0', el, labelEl };
+        regions.push(item);
+
+        const handles = [
+            { dir: 'n',  css: 'top:-4px;left:50%;transform:translateX(-50%);cursor:ns-resize;' },
+            { dir: 's',  css: 'bottom:-4px;left:50%;transform:translateX(-50%);cursor:ns-resize;' },
+            { dir: 'w',  css: 'left:-4px;top:50%;transform:translateY(-50%);cursor:ew-resize;' },
+            { dir: 'e',  css: 'right:-4px;top:50%;transform:translateY(-50%);cursor:ew-resize;' },
+            { dir: 'nw', css: 'top:-4px;left:-4px;cursor:nwse-resize;' },
+            { dir: 'ne', css: 'top:-4px;right:-4px;cursor:nesw-resize;' },
+            { dir: 'sw', css: 'bottom:-4px;left:-4px;cursor:nesw-resize;' },
+            { dir: 'se', css: 'bottom:-4px;right:-4px;cursor:nwse-resize;' }
+        ];
+
+        handles.forEach(hDef => {
+            const hEl = document.createElement('div');
+            hEl.style.cssText = `position:absolute;width:8px;height:8px;background:#fff;border:1.5px solid #0f172a;border-radius:50%;z-index:4;touch-action:none;${hDef.css}`;
+            hEl.addEventListener('pointerdown', (ev) => {
+                ev.stopPropagation();
+                ev.preventDefault();
+                editAction = {
+                    type: 'resize',
+                    dir: hDef.dir,
+                    item,
+                    startX: ev.clientX,
+                    startY: ev.clientY,
+                    orig: { x: item.x, y: item.y, w: item.w, h: item.h }
+                };
+            });
+            el.appendChild(hEl);
+        });
+
+        el.addEventListener('pointerdown', (ev) => {
+            if (ev.target === delBtn) return;
+            ev.stopPropagation();
+            ev.preventDefault();
+            editAction = {
+                type: 'move',
+                item,
+                startX: ev.clientX,
+                startY: ev.clientY,
+                orig: { x: item.x, y: item.y, w: item.w, h: item.h }
+            };
+        });
+
+        delBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        delBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            el.remove();
+            regions = regions.filter(r => r !== item);
+            renumberRegions();
+            statusEl.textContent = `Kalan: ${regions.length}`;
+        });
+
+        layer.appendChild(el);
+        renumberRegions();
+        copyAllRegions(statusEl);
+    }
 
     function toggleBoxDrawer() {
         active = !active;
         if (active) {
             if (!layer) {
                 layer = document.createElement('div');
-                layer.style.cssText = 'position:fixed;inset:0;z-index:200000;cursor:crosshair;background:rgba(0,0,0,0.08);';
+                layer.style.cssText = 'position:fixed;inset:0;z-index:200000;cursor:crosshair;background:rgba(0,0,0,0.08);touch-action:none;';
 
-                box = document.createElement('div');
-                box.style.cssText = 'display:none;position:fixed;border:2px solid #000;background:rgba(255,235,59,0.22);box-shadow:0 0 0 1.5px #ffeb3b;pointer-events:none;';
+                toolbar = document.createElement('div');
+                toolbar.style.cssText = 'position:fixed;top:4px;left:50%;transform:translateX(-50%);z-index:200005;background:rgba(15,23,42,0.92);color:#fff;border:1px solid #38bdf8;border-radius:6px;padding:3px 6px;font:600 9.5px sans-serif;display:flex;flex-wrap:nowrap;align-items:center;gap:4px;white-space:nowrap;';
 
-                badge = document.createElement('div');
-                badge.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:200002;background:#0f172a;color:#fff;border:2px solid #38bdf8;border-radius:8px;padding:7px 14px;font:bold 12px monospace;box-shadow:0 6px 20px rgba(0,0,0,0.85);user-select:all;';
-                badge.textContent = 'Fareyle basılı tutup kutu çizin (Kapatmak için Ctrl+G)';
+                const statusEl = document.createElement('span');
+                statusEl.style.cssText = 'color:#38bdf8;max-width:105px;overflow:hidden;text-overflow:ellipsis;';
+                statusEl.textContent = 'Kolaj Çiz';
 
-                layer.appendChild(box);
-                document.body.append(layer, badge);
+                const btnCopy = document.createElement('button');
+                btnCopy.textContent = '📋 Kopyala';
+                btnCopy.style.cssText = 'background:#16a34a;color:#fff;border:none;border-radius:4px;padding:2px 5px;font:700 9px sans-serif;cursor:pointer;';
+
+                const btnUndo = document.createElement('button');
+                btnUndo.textContent = '↩';
+                btnUndo.style.cssText = 'background:#ca8a04;color:#fff;border:none;border-radius:4px;padding:2px 5px;font:700 9px sans-serif;cursor:pointer;';
+
+                const btnClear = document.createElement('button');
+                btnClear.textContent = '🗑️';
+                btnClear.style.cssText = 'background:#dc2626;color:#fff;border:none;border-radius:4px;padding:2px 5px;font:700 9px sans-serif;cursor:pointer;';
+
+                const btnClose = document.createElement('button');
+                btnClose.textContent = '✕';
+                btnClose.style.cssText = 'background:#475569;color:#fff;border:none;border-radius:4px;padding:2px 5px;font:700 9px sans-serif;cursor:pointer;';
+
+                toolbar.append(statusEl, btnCopy, btnUndo, btnClear, btnClose);
+                document.body.append(layer, toolbar);
+
+                btnCopy.onclick = () => copyAllRegions(statusEl);
+                btnUndo.onclick = () => {
+                    const last = regions.pop();
+                    if (last) {
+                        last.el.remove();
+                        renumberRegions();
+                        statusEl.textContent = `Kalan: ${regions.length}`;
+                    }
+                };
+                btnClear.onclick = () => {
+                    regions.forEach(r => r.el.remove());
+                    regions = [];
+                    statusEl.textContent = 'Temiz';
+                };
+                btnClose.onclick = () => toggleBoxDrawer();
 
                 layer.addEventListener('pointerdown', (e) => {
+                    if (e.target !== layer) return;
                     e.preventDefault();
-                    startPt = { x: e.clientX, y: e.clientY };
-                    box.style.display = 'block';
-                    box.style.left = startPt.x + 'px';
-                    box.style.top = startPt.y + 'px';
-                    box.style.width = '0px';
-                    box.style.height = '0px';
+                    const edges = getSnapEdges();
+                    const sx = snapCoord(e.clientX, edges.xs);
+                    const sy = snapCoord(e.clientY, edges.ys);
+                    startPt = { x: sx, y: sy };
+
+                    currentBox = document.createElement('div');
+                    currentBox.style.cssText = 'position:fixed;border:1.5px dashed #fff;background:rgba(255,255,255,0.18);pointer-events:none;box-sizing:border-box;';
+                    currentBox.style.left = sx + 'px';
+                    currentBox.style.top = sy + 'px';
+                    layer.appendChild(currentBox);
                 });
 
-                layer.addEventListener('pointermove', (e) => {
-                    if (!startPt) return;
-                    const x = Math.min(startPt.x, e.clientX);
-                    const y = Math.min(startPt.y, e.clientY);
-                    const w = Math.abs(e.clientX - startPt.x);
-                    const h = Math.abs(e.clientY - startPt.y);
-                    box.style.left = x + 'px';
-                    box.style.top = y + 'px';
-                    box.style.width = w + 'px';
-                    box.style.height = h + 'px';
 
-                    const lPct = ((x / window.innerWidth) * 100).toFixed(2);
-                    const tPct = ((y / window.innerHeight) * 100).toFixed(2);
+                window.addEventListener('pointermove', (e) => {
+                if (!active) return;
+
+                    if (editAction) {
+                        const { type, dir, item, startX, startY, orig } = editAction;
+                        const edges = getSnapEdges(item);
+                        const dx = e.clientX - startX;
+                        const dy = e.clientY - startY;
+
+                        if (type === 'move') {
+                            let nx = snapCoord(orig.x + dx, edges.xs);
+                            let ny = snapCoord(orig.y + dy, edges.ys);
+                            if (nx === orig.x + dx) {
+                                nx = snapCoord(orig.x + orig.w + dx, edges.xs) - orig.w;
+                            }
+                            if (ny === orig.y + dy) {
+                                ny = snapCoord(orig.y + orig.h + dy, edges.ys) - orig.h;
+                            }
+                            item.x = Math.max(0, Math.min(window.innerWidth - orig.w, nx));
+                            item.y = Math.max(0, Math.min(window.innerHeight - orig.h, ny));
+                        } else if (type === 'resize') {
+                            let left = orig.x;
+                            let top = orig.y;
+                            let right = orig.x + orig.w;
+                            let bottom = orig.y + orig.h;
+
+                            if (dir.includes('w')) left = Math.min(right - 12, snapCoord(orig.x + dx, edges.xs));
+                            if (dir.includes('e')) right = Math.max(left + 12, snapCoord(orig.x + orig.w + dx, edges.xs));
+                            if (dir.includes('n')) top = Math.min(bottom - 12, snapCoord(orig.y + dy, edges.ys));
+                            if (dir.includes('s')) bottom = Math.max(top + 12, snapCoord(orig.y + orig.h + dy, edges.ys));
+
+                            item.x = left;
+                            item.y = top;
+                            item.w = right - left;
+                            item.h = bottom - top;
+                        }
+
+                        updateRegionMetrics(item);
+                        statusEl.textContent = `Bölge ${item.index}: ${item.wPct}vw × ${item.hPct}vh (${Math.round(item.w)}×${Math.round(item.h)}px)`;
+                        return;
+                    }
+
+                    if (!startPt || !currentBox) return;
+                    const edges = getSnapEdges();
+                    const cx = snapCoord(e.clientX, edges.xs);
+                    const cy = snapCoord(e.clientY, edges.ys);
+
+                    const x = Math.min(startPt.x, cx);
+                    const y = Math.min(startPt.y, cy);
+                    const w = Math.abs(cx - startPt.x);
+                    const h = Math.abs(cy - startPt.y);
+
+                    currentBox.style.left = x + 'px';
+                    currentBox.style.top = y + 'px';
+                    currentBox.style.width = w + 'px';
+                    currentBox.style.height = h + 'px';
+
                     const wPct = ((w / window.innerWidth) * 100).toFixed(2);
                     const hPct = ((h / window.innerHeight) * 100).toFixed(2);
-                    badge.textContent = `left: ${lPct}%; top: ${tPct}%; width: ${wPct}vw (${Math.round(w)}px); height: ${hPct}vh (${Math.round(h)}px);`;
+                    statusEl.textContent = `Çiziliyor: ${wPct}vw × ${hPct}vh (${Math.round(w)}×${Math.round(h)}px)`;
                 });
 
-                layer.addEventListener('pointerup', (e) => {
-                    if (!startPt) return;
-                    const x = Math.min(startPt.x, e.clientX);
-                    const y = Math.min(startPt.y, e.clientY);
-                    const w = Math.abs(e.clientX - startPt.x);
-                    const h = Math.abs(e.clientY - startPt.y);
+                window.addEventListener('pointerup', (e) => {
+                    if (!active) return;
+
+                    if (editAction) {
+                        editAction = null;
+                        copyAllRegions(statusEl);
+                        return;
+                    }
+
+                    if (!startPt || !currentBox) return;
+                    const edges = getSnapEdges();
+                    const cx = snapCoord(e.clientX, edges.xs);
+                    const cy = snapCoord(e.clientY, edges.ys);
+
+                    const x = Math.min(startPt.x, cx);
+                    const y = Math.min(startPt.y, cy);
+                    const w = Math.abs(cx - startPt.x);
+                    const h = Math.abs(cy - startPt.y);
+
+                    currentBox.remove();
+                    currentBox = null;
                     startPt = null;
-                    if (w < 5 || h < 5) return;
 
-                    const lPct = ((x / window.innerWidth) * 100).toFixed(2);
-                    const tPct = ((y / window.innerHeight) * 100).toFixed(2);
-                    const wPct = ((w / window.innerWidth) * 100).toFixed(2);
-                    const hPct = ((h / window.innerHeight) * 100).toFixed(2);
-                    const cssLine = `left: ${lPct}%; top: ${tPct}%; width: ${Math.round(w)}px; height: ${Math.round(h)}px; /* (${wPct}vw x ${hPct}vh) */`;
-
-                    badge.textContent = `✓ KOPYALANDI -> ${cssLine}`;
-                    if (navigator.clipboard) navigator.clipboard.writeText(cssLine).catch(() => {});
+                    if (w < 10 || h < 10) return;
+                    createRegionBox(x, y, w, h, statusEl);
                 });
             }
             layer.style.display = 'block';
-            badge.style.display = 'block';
+            toolbar.style.display = 'flex';
         } else if (layer) {
             layer.style.display = 'none';
-            badge.style.display = 'none';
+            toolbar.style.display = 'none';
         }
     }
 
@@ -11105,6 +11338,101 @@ document.addEventListener("pointerdown", function() {
     }
 }, { once: true });
 </script>
+<script>
+(() => {
+    function getMeldCategory(groupEl) {
+    if (groupEl.classList.contains("pair-meld")) return "pair";
+    const tiles = Array.from(groupEl.querySelectorAll(".meld-tile"));
+    if (tiles.length === 2) return "pair";
+    const nums = tiles
+      .filter(t => {
+        const txt = t.textContent.trim();
+        const isJoker = t.classList.contains("fake-okey") ||
+                        t.classList.contains("joker") ||
+                        t.classList.contains("okey") ||
+                        t.classList.contains("is-okey") ||
+                        t.dataset.isOkey === "true" ||
+                        txt.includes("★") ||
+                        txt.includes("O");
+        return !isJoker;
+      })
+      .map(t => parseInt(t.textContent.trim(), 10))
+      .filter(n => !isNaN(n));
+    if (nums.length >= 2 && new Set(nums).size === 1) return "set";
+    return "run";
+  }
+
+
+  function distributePortraitMelds() {
+    const board = document.getElementById("melds-board");
+    if (!board) return;
+    const isPortrait = window.innerHeight > window.innerWidth;
+
+    let zRuns = document.getElementById("mabed-zone-runs");
+    let zSets = document.getElementById("mabed-zone-sets");
+    let zPairs = document.getElementById("mabed-zone-pairs");
+
+    if (!isPortrait) {
+      if (zRuns) zRuns.style.display = "none";
+      if (zSets) zSets.style.display = "none";
+      if (zPairs) zPairs.style.display = "none";
+      return;
+    }
+
+    if (!zRuns) {
+      zRuns = document.createElement("div");
+      zRuns.id = "mabed-zone-runs";
+      zSets = document.createElement("div");
+      zSets.id = "mabed-zone-sets";
+      zPairs = document.createElement("div");
+      zPairs.id = "mabed-zone-pairs";
+      board.append(zRuns, zSets, zPairs);
+    }
+
+    zRuns.style.display = "";
+    zSets.style.display = "";
+    zPairs.style.display = "";
+
+        board.querySelectorAll(".meld-player-col .meld-group").forEach(g => {
+      const cat = getMeldCategory(g);
+      if (cat === "pair") zPairs.appendChild(g);
+      else if (cat === "set") zSets.appendChild(g);
+      else zRuns.appendChild(g);
+    });
+
+    const topList = document.getElementById("top-openings-list");
+    if (topList) {
+      topList.querySelectorAll("*").forEach(el => {
+        if (el.children.length === 0 && el.textContent.includes(":")) {
+          const formatted = el.textContent.replace(/\s*:\s*/g, " : ").replace(/(\d)\(/g, "$1 (");
+          if (el.textContent !== formatted) el.textContent = formatted;
+        }
+      });
+    }
+  }
+
+
+    const initZones = () => {
+    const board = document.getElementById("melds-board");
+    if (!board) return;
+    new MutationObserver(distributePortraitMelds).observe(board, { childList: true, subtree: true });
+
+    const topList = document.getElementById("top-openings-list");
+    if (topList) {
+      new MutationObserver(distributePortraitMelds).observe(topList, { childList: true, subtree: true, characterData: true });
+    }
+
+    window.addEventListener("resize", distributePortraitMelds);
+    distributePortraitMelds();
+  };
+
+
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", initZones);
+  } else {
+    initZones();
+  }
+})();
+</script>
 </body>
 </html>
-
