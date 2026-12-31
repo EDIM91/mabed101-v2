@@ -40,8 +40,16 @@ body {
     border: none !important;
     box-shadow: none !important;
 }
-.corner-mini-box .discard-slot { width: calc(24px * var(--discard-zoom)); height: calc(31px * var(--discard-zoom)); }
-.corner-mini-box .discard-slot .tile { max-width: calc(22px * var(--discard-zoom)); font-size: calc(10px * var(--discard-zoom)); }
+.corner-mini-box .discard-slot {
+    width: calc(28px * var(--discard-zoom)) !important;
+    height: calc(36px * var(--discard-zoom)) !important;
+}
+.corner-mini-box .discard-slot .tile {
+    width: calc(28px * var(--discard-zoom)) !important;
+    height: calc(36px * var(--discard-zoom)) !important;
+    max-width: none !important;
+    font-size: calc(11px * var(--discard-zoom)) !important;
+}
 .table-wrapper { padding: 50px 4px 3px 4px; }
 
 /* Üst Köşe Oyuncu Kutuları (Bot 2 ve Bot 1 Simetrik Konum) */
@@ -266,14 +274,22 @@ body {
     box-shadow: 0 0 0 2px #00e676, 0 6px 14px rgba(0, 230, 118, 0.75) !important;
     border-radius: 4px !important;
 }
-#melds-board .meld-tile {
+#melds-board .meld-tile,
+#mabed-zone-runs .meld-tile,
+#mabed-zone-sets .meld-tile,
+#mabed-zone-pairs .meld-tile {
     width: 20px !important;
     height: 28px !important;
+    min-width: 20px !important;
+    max-width: 20px !important;
+    min-height: 28px !important;
+    max-height: 28px !important;
     font-size: 12.5px !important;
     font-weight: 800 !important;
     border-radius: 3.5px !important;
     background: linear-gradient(180deg, #ffffff 0%, #f1ede4 100%) !important;
     box-shadow: 0 2px 0 #b8afa4, 0 3px 5px rgba(0, 0, 0, 0.45) !important;
+    flex-shrink: 0 !important;
 }
 #melds-board .meld-tile .tile-dot {
     width: 3.5px !important;
