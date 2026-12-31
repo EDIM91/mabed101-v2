@@ -2,6 +2,10 @@
    MABED 101 - TELEFON DİKEY MOD TASARIMI (style-mobile-portrait.css)
    ========================================================================== */
 
+body {
+    background: url('masa-dikey.png') center center / 100% 100% no-repeat fixed !important;
+}
+
 .top-bar {
     padding: 4px 6px;
     gap: 4px;
